@@ -1,0 +1,98 @@
+# Hammasini ishga tushirish:  docker compose up -d --build
+name: sanad-shop
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    build: ./redit
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+      DEBUG: ${DEBUG:-0}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_URL: redis://redis:6379/0
+      WEB_WORKERS: ${WEB_WORKERS:-4}
+      WEB_THREADS: ${WEB_THREADS:-8}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      # Telegram orqali kirishni tekshirish uchun. Bo'sh bo'lsa faqat raqam va parol.
+      BUYER_BOT_TOKEN: ${BUYER_BOT_TOKEN:-}
+      SELLER_BOT_TOKEN: ${SELLER_BOT_TOKEN:-}
+    volumes:
+      # Yuklangan rasmlar shu papkada ko'rinadi.
+      - ./backend/media:/app/media
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/health/', headers={'Host': 'localhost'}), timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  web:
+    build:
+      context: ./frontend
+      args: { APP: web }
+    restart: unless-stopped
+    environment: { PORT: "3000", HEALTH_PATH: "/" }
+
+  seller:
+    build:
+      context: ./frontend
+      args: { APP: seller }
+    restart: unless-stopped
+    environment: { PORT: "3000", HEALTH_PATH: "/seller" }
+
+  nginx:
+    build: ./nginx
+    restart: unless-stopped
+    ports:
+      - "${BIND_HOST:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+    volumes:
+      - ./backend/media:/media:ro
+    depends_on:
+      backend: { condition: service_healthy, restart: true }
+      web: { condition: service_healthy, restart: true }
+      seller: { condition: service_healthy, restart: true }
+
+  # Token va HTTPS manzil tayyor bo'lganda:  docker compose --profile bot up -d --build
+  tg_bot:
+    build: ./tg_bot
+    profiles: ["bot"]
+    restart: on-failure:3
+    environment:
+      BUYER_BOT_TOKEN: ${BUYER_BOT_TOKEN:-}
+      BUYER_APP_URL: ${BUYER_APP_URL:-}
+      SELLER_BOT_TOKEN: ${SELLER_BOT_TOKEN:-}
+      SELLER_APP_URL: ${SELLER_APP_URL:-}
+
+volumes:
+  postgres_data:

@@ -1,0 +1,10 @@
+.env
+node_modules/
+.next/
+.turbo/
+*.tsbuildinfo
+__pycache__/
+.pytest_cache/
+backend/staticfiles/
+backend/media/*
+!backend/media/.gitkeep

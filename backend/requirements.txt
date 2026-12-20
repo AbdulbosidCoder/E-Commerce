@@ -1,0 +1,10 @@
+Django[argon2]~=5.2
+djangorestframework~=3.16
+drf-spectacular[sidecar]~=0.28
+psycopg[binary,pool]~=3.2
+redis~=5.2
+gunicorn~=23.0
+whitenoise~=6.8
+Pillow~=11.1
+pytest~=8.3
+pytest-django~=4.9
